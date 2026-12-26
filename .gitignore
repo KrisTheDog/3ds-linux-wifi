@@ -1,0 +1,9 @@
+/work/
+/out/
+# Nintendo Wi-Fi firmware must never be committed
+*.code
+nwm*.app
+stub_data.bin
+stub_code.bin
+main_type*.bin
+database.bin

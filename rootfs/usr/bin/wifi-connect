@@ -1,0 +1,101 @@
+#!/bin/sh
+# wifi-connect                 scan, pick a network from the list, enter password
+# wifi-connect NUMBER          use a network from the last wifi-scan
+# wifi-connect "SSID" [PASS]   connect by name (quote names with spaces); no PASS = open
+#
+# The network is saved to sd:/linux/wpa_supplicant.conf when the card is
+# writable (SD_RW=1), otherwise used until reboot.
+. /usr/lib/wifi-common.sh
+
+pick_from_list() {
+	n=$1
+	line=$(sed -n "${n}p" $SCANLIST 2>/dev/null)
+	[ -n "$line" ] || { echo "no network number $n (run wifi-scan first)"; exit 1; }
+	sec=$(printf '%s' "$line" | cut -f2)
+	disp=$(printf '%s' "$line" | cut -f4-)
+	hex=$(esc_ssid_to_hex "$disp")
+}
+
+hex= disp= sec= pass=
+case $1 in
+	"")
+		have_wlan || exit 1
+		wifi-scan || exit 1
+		printf 'Network number: '
+		read -r n
+		case $n in ''|*[!0-9]*) echo "cancelled"; exit 1 ;; esac
+		pick_from_list "$n"
+		;;
+	*)
+		if [ $# -eq 1 ] && [ -f $SCANLIST ] && printf '%s' "$1" | grep -qx '[0-9]\{1,3\}'; then
+			pick_from_list "$1"
+		else
+			if [ $# -gt 2 ]; then
+				# Unquoted name with spaces: last word = password, rest = name
+				eval "pass=\${$#}"
+				disp=$1
+				shift
+				while [ $# -gt 1 ]; do disp="$disp $1"; shift; done
+				echo "network: \"$disp\"  password: \"$pass\""
+				echo '(for open networks with spaces use quotes: wifi-connect "My Net")'
+			else
+				disp=$1
+				pass=$2
+			fi
+			hex=$(tohex "$disp")
+			[ -n "$pass" ] && sec=WPA2 || sec=open
+		fi
+		;;
+esac
+
+[ ${#hex} -ge 2 ] && [ ${#hex} -le 64 ] || { echo "invalid network name"; exit 1; }
+
+case $sec in
+	WPA3|802.1X|WEP) echo "\"$disp\" uses $sec, which the 3DS Wi-Fi chip can't do"; exit 1 ;;
+esac
+if [ "$sec" != open ] && [ -z "$pass" ]; then
+	printf 'Password for "%s": ' "$disp"
+	read -r pass
+fi
+
+nl='
+'
+case $pass in *"$nl"*) echo "password must not contain newlines"; exit 1 ;; esac
+
+if [ "$sec" = open ]; then
+	block=$(printf '# %s\nnetwork={\n\tssid=%s\n\tkey_mgmt=NONE\n}' "$disp" "$hex")
+else
+	[ ${#pass} -ge 8 ] && [ ${#pass} -le 63 ] || { echo "WPA password must be 8-63 characters"; exit 1; }
+	# wpa_supplicant reads everything between the first and last quote literally
+	block=$(printf '# %s\nnetwork={\n\tssid=%s\n\tpsk="%s"\n}' "$disp" "$hex" "$pass")
+fi
+
+# Drop an older entry for the same network, then add this one
+remove_old() {
+	awk -v h="$hex" '
+		/^# / && !inblk { pend = pend $0 "\n"; next }
+		/network=\{/ { inblk = 1; blk = pend $0 "\n"; pend = ""; hit = 0; next }
+		inblk {
+			blk = blk $0 "\n"
+			l = $0; gsub(/[ \t]/, "", l)
+			if (l == "ssid=" h) hit = 1
+			if ($0 ~ /^[ \t]*\}/) { inblk = 0; if (!hit) printf "%s", blk; blk = "" }
+			next
+		}
+		{ printf "%s", pend; pend = ""; print }
+		END { printf "%s", pend }' "$1"
+}
+
+if touch $CONF 2>/dev/null; then
+	# Only replace the card file once the new version is complete
+	if { remove_old $CONF && printf '%s\n' "$block"; } > /run/wpa_new.conf &&
+	   [ -s /run/wpa_new.conf ] && cat /run/wpa_new.conf > $CONF; then
+		sync
+		echo "saved \"$disp\" to $CONF"
+		exec wifi-start
+	fi
+fi
+
+echo "not saved (SD card read-only? set SD_RW=1 in $L/config.txt); using it until reboot"
+printf '%s\n' "$block" > /run/wpa_session.conf
+exec wifi-start /run/wpa_session.conf

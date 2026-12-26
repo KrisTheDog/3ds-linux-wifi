@@ -1,0 +1,49 @@
+#!/bin/sh
+# wifi-debug  - retry the connection with verbose logging and print a short
+# report. The full report is saved to sd:/linux/wifi-debug.txt (if the card
+# is writable) or /tmp/wifi-debug.txt.
+. /usr/lib/wifi-common.sh
+
+OUT=/tmp/wifi-debug.txt
+touch $L/wifi-debug.txt 2>/dev/null && OUT=$L/wifi-debug.txt
+
+if [ -d /sys/class/net/wlan0 ] && { [ -f "$CONF" ] || [ -f /run/wpa_session.conf ]; }; then
+	conf=$CONF
+	[ -f /run/wpa_session.conf ] && conf=/run/wpa_session.conf
+	echo "retrying the connection with debug logging (up to ~1 min)..."
+	: > $WPALOG
+	WPA_DEBUG=-dd wifi-start "$conf" > /tmp/wifi-start.out 2>&1
+fi
+
+{
+	echo "=== wifi-debug $(date)"
+	echo "--- wifi-start"
+	cat /tmp/wifi-start.out 2>/dev/null
+	echo "--- interface"
+	ip addr show wlan0 2>&1
+	ip route 2>&1
+	echo "--- wpa_cli status"
+	wpa status
+	echo "--- wpa_supplicant events"
+	grep -E 'CTRL-EVENT|Trying to associate|Associated with|WPA: |Authentication|timed out|reason|failed|Failed' $WPALOG 2>/dev/null | tail -n 40
+	echo "--- udhcpc"
+	cat $DHCPLOG 2>/dev/null
+	echo "--- kernel (wifi)"
+	dmesg | grep -iE '3ds-sdhc|ar6|ath6k|AR6002|nwm|wmi|wlan0|cfg80211|firmware|mmc1' | tail -n 40
+	echo "--- boot log"
+	cat /run/boot.log 2>/dev/null
+	echo "--- full wpa_supplicant log (last 300 lines)"
+	tail -n 300 $WPALOG 2>/dev/null
+} > $OUT 2>&1
+sync
+
+echo
+sed -n '/^--- wifi-start/,/^--- interface/p' $OUT | sed '$d'
+echo "--- key events"
+grep -E 'CTRL-EVENT-(CONNECTED|DISCONNECTED|SSID-TEMP-DISABLED|ASSOC-REJECT|AUTH-REJECT|NETWORK-NOT-FOUND|SCAN-FAILED)|WRONG_KEY|4-Way|timed out' $WPALOG 2>/dev/null | tail -n 8 | sed 's/^[0-9.]*: //' | cut -c1-78
+echo "--- kernel"
+dmesg | grep -iE 'disconnect|reason|fail|error|timeout' | grep -iE 'ar6|ath6k|nwm|wmi|sdhc|wlan' | tail -n 6 | cut -c1-78
+echo "--- dhcp"
+tail -n 3 $DHCPLOG 2>/dev/null
+echo
+echo "full report: $OUT"

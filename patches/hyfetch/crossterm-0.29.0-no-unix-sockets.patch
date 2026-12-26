@@ -1,0 +1,41 @@
+diff --git a/src/event/source/unix/mio.rs b/src/event/source/unix/mio.rs
+index 1c6f943..ac60e1e 100644
+--- a/src/event/source/unix/mio.rs
++++ b/src/event/source/unix/mio.rs
+@@ -27,7 +27,7 @@ pub(crate) struct UnixInternalEventSource {
+     parser: Parser,
+     tty_buffer: [u8; TTY_BUFFER_SIZE],
+     tty_fd: FileDesc<'static>,
+-    signals: Signals,
++    signals: Option<Signals>,
+     #[cfg(feature = "event-stream")]
+     waker: Waker,
+ }
+@@ -45,8 +45,15 @@ impl UnixInternalEventSource {
+         let mut tty_ev = SourceFd(&tty_raw_fd);
+         registry.register(&mut tty_ev, TTY_TOKEN, Interest::READABLE)?;
+ 
+-        let mut signals = Signals::new([signal_hook::consts::SIGWINCH])?;
+-        registry.register(&mut signals, SIGNAL_TOKEN, Interest::READABLE)?;
++        // SIGWINCH delivery needs a Unix socket pair; kernels built without
++        // networking (CONFIG_NET=n) can't provide one, so run without resize events.
++        let signals = match Signals::new([signal_hook::consts::SIGWINCH]) {
++            Ok(mut s) => match registry.register(&mut s, SIGNAL_TOKEN, Interest::READABLE) {
++                Ok(()) => Some(s),
++                Err(_) => None,
++            },
++            Err(_) => None,
++        };
+ 
+         #[cfg(feature = "event-stream")]
+         let waker = Waker::new(registry, WAKE_TOKEN)?;
+@@ -120,7 +127,8 @@ impl EventSource for UnixInternalEventSource {
+                         }
+                     }
+                     SIGNAL_TOKEN => {
+-                        if self.signals.pending().next() == Some(signal_hook::consts::SIGWINCH) {
++                        let winch = self.signals.as_mut().and_then(|s| s.pending().next());
++                        if winch == Some(signal_hook::consts::SIGWINCH) {
+                             // TODO Should we remove tput?
+                             //
+                             // This can take a really long time, because terminal::size can

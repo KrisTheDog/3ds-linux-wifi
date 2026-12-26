@@ -1,0 +1,54 @@
+#!/bin/sh
+# wifi-scan  - list nearby networks (numbered, strongest first)
+# The numbers can be used with: wifi-connect NUMBER
+. /usr/lib/wifi-common.sh
+
+have_wlan || exit 1
+
+if ! wpa_running; then
+	echo "ctrl_interface=$CTRL" > /run/wpa_scan.conf
+	start_wpa /run/wpa_scan.conf || { echo "wpa_supplicant failed to start (see: wifi-debug)"; exit 1; }
+fi
+
+[ "$(wpa_state)" = COMPLETED ] && echo "(connected: the chip does not scan while associated, results may be old)"
+echo "Scanning..."
+wpa scan >/dev/null
+res=
+for i in $(seq 12); do
+	sleep 1
+	res=$(wpa scan_results | tail -n +2)
+	[ -n "$res" ] && [ $i -ge 3 ] && break
+done
+if [ -z "$res" ]; then
+	echo "No networks found."
+	exit 1
+fi
+
+# bssid <tab> freq <tab> signal <tab> flags <tab> ssid
+# Keep the strongest entry per SSID, drop hidden ones, sort by signal.
+printf '%s\n' "$res" | awk -F'\t' '
+	$5 != "" {
+		if (!($5 in sig) || $3 + 0 > sig[$5] + 0) { sig[$5] = $3; fl[$5] = $4; fr[$5] = $2 }
+	}
+	END {
+		for (s in sig) {
+			sec = "open"
+			if (fl[s] ~ /SAE/ && fl[s] !~ /PSK/) sec = "WPA3"
+			else if (fl[s] ~ /WPA2-PSK|RSN-PSK/) sec = "WPA2"
+			else if (fl[s] ~ /WPA-PSK/) sec = "WPA"
+			else if (fl[s] ~ /EAP/) sec = "802.1X"
+			else if (fl[s] ~ /WEP/) sec = "WEP"
+			printf "%s\t%s\t%s\t%s\n", sig[s], sec, fr[s], s
+		}
+	}' | sort -t "$(printf '\t')" -k1,1nr > $SCANLIST
+
+n=0
+while IFS="$(printf '\t')" read -r sig sec freq ssid; do
+	n=$((n + 1))
+	note=
+	case $sec in WPA3|802.1X|WEP) note=" (not supported)" ;; esac
+	[ "${freq:-0}" -gt 3000 ] 2>/dev/null && note=" (5 GHz, not supported)"
+	show=$(printf "%s" "$ssid" | sed -e 's/\\"/"/g' -e 's/\\\\/\\/g')
+	printf '%2d) %4s dBm  %-6s %s%s\n' $n "$sig" "$sec" "$show" "$note"
+done < $SCANLIST
+echo "Connect with: wifi-connect NUMBER   (or just: wifi-connect)"

@@ -1,0 +1,20 @@
+#!/bin/sh
+# wifi-status  - short Wi-Fi summary
+. /usr/lib/wifi-common.sh
+
+have_wlan || exit 1
+if ! wpa_running; then
+	echo "Wi-Fi: not started (use: wifi-connect)"
+	exit 0
+fi
+st=$(wpa_state)
+ssid=$(wpa status | sed -n 's/^ssid=//p')
+echo "state : $st"
+[ -n "$ssid" ] && echo "ssid  : $ssid"
+sig=$(wpa signal_poll | sed -n 's/^RSSI=//p')
+[ -n "$sig" ] && echo "signal: $sig dBm"
+echo "ip    : $(ipv4)"
+gw=$(ip route | sed -n 's/^default via \([0-9.]*\).*/\1/p' | head -n1)
+[ -n "$gw" ] && echo "router: $gw"
+dns=$(sed -n 's/^nameserver //p' /etc/resolv.conf 2>/dev/null | tr '\n' ' ')
+[ -n "$dns" ] && echo "dns   : $dns"

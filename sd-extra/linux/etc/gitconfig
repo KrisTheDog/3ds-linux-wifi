@@ -1,0 +1,16 @@
+# System git config for 3DS Linux (sd:/linux/etc/gitconfig)
+[http]
+	sslCAInfo = /etc/ssl/certs/ca-certificates.crt
+[ssh]
+	# dropbear's ssh client does not understand OpenSSH -o options
+	variant = simple
+[core]
+	# the SD card is FAT: no file modes, no symlinks
+	fileMode = false
+	symlinks = false
+[init]
+	defaultBranch = main
+# Your identity for commits (kept on the SD card, unlike ~/.gitconfig):
+#[user]
+#	name = Your Name
+#	email = you@example.com

@@ -1,0 +1,8 @@
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export HOME=/root
+export TERM=${TERM:-linux}
+[ -f /etc/TZ ] && export TZ=$(cat /etc/TZ)
+PS1='\u@\h:\w\$ '
+for f in /etc/profile.d/*.sh; do [ -r "$f" ] && . "$f"; done
+cd /root
+[ -f /etc/motd ] && cat /etc/motd

@@ -1,0 +1,52 @@
+#!/bin/sh
+# wifi-start [CONF]  - (re)start Wi-Fi: join a network from CONF
+# (default sd:/linux/wpa_supplicant.conf), wait for it, then get an IP by DHCP
+. /usr/lib/wifi-common.sh
+
+SRC=${1:-$CONF}
+[ -f "$SRC" ] || { echo "no $SRC (use: wifi-connect)"; exit 1; }
+have_wlan || exit 1
+
+# Always provide our control socket, whatever the card file says
+{
+	echo "ctrl_interface=$CTRL"
+	grep -v '^[[:space:]]*ctrl_interface' "$SRC"
+} > $RUNCONF
+
+echo "Wi-Fi: starting wpa_supplicant"
+start_wpa $RUNCONF || { echo "wpa_supplicant failed to start (see: wifi-debug)"; exit 1; }
+
+# Wait for the network to be joined, showing each step
+last=
+for i in $(seq 60); do
+	st=$(wpa_state)
+	if [ "$st" != "$last" ]; then
+		echo "  $st"
+		last=$st
+	fi
+	[ "$st" = COMPLETED ] && break
+	sleep 0.5
+done
+if [ "$st" != COMPLETED ]; then
+	echo "Wi-Fi: could not join the network (state: ${st:-unknown})"
+	grep -E 'CTRL-EVENT-(DISCONNECTED|SSID-TEMP-DISABLED|ASSOC-REJECT|AUTH-REJECT|NETWORK-NOT-FOUND)|WRONG_KEY|4-Way Handshake failed|timed out' \
+		$WPALOG 2>/dev/null | tail -n 4 | sed 's/^[0-9.]*: /  /'
+	echo "Check the password, or run: wifi-scan / wifi-debug"
+	exit 1
+fi
+ssid=$(wpa status | sed -n 's/^ssid=//p')
+echo "Wi-Fi: joined \"$ssid\", requesting an IP address"
+
+: > $DHCPLOG
+udhcpc -i wlan0 -b -t 10 -T 3 -A 2 -p /run/udhcpc.pid -x hostname:"$(hostname)" >>$DHCPLOG 2>&1
+for i in $(seq 40); do
+	ip=$(ipv4)
+	[ -n "$ip" ] && break
+	sleep 1
+done
+if [ -z "$ip" ]; then
+	echo "Wi-Fi: joined but no IP address from DHCP yet (still trying in background)"
+	echo "  state now: $(wpa_state)   see: wifi-debug"
+	exit 1
+fi
+echo "Wi-Fi: connected, IP $ip"

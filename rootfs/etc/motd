@@ -1,0 +1,8 @@
+
+ 3DS Linux (linux-3ds + Cyano3DS Wi-Fi)
+   wifi-connect          scan and pick a network
+   wifi-scan             list networks
+   wifi-status           connection summary
+   wifi-debug            diagnose Wi-Fi problems
+   boot log: /run/boot.log   SD card: /mnt/sd
+

@@ -1,0 +1,23 @@
+# Rename to config.txt to use. Read at boot by /etc/init.d/rcS (shell syntax).
+
+# Hostname on the network
+HOSTNAME=3ds
+
+# 1 = mount the SD card read-write. Needed to save Wi-Fi networks and SSH keys.
+# SD writing on the 3DS is EXPERIMENTAL; back up your SD card first.
+SD_RW=0
+
+# 1 = bring up Wi-Fi at boot
+WIFI=1
+
+# 1 = start the dropbear SSH server. Put your public key(s) in
+# linux/ssh/authorized_keys. Password login is only allowed if ROOT_PASSWORD is set.
+SSH=0
+ROOT_PASSWORD=
+
+# POSIX TZ string, e.g. CET-1CEST,M3.5.0,M10.5.0/3
+TZ=UTC0
+
+# 1 = show kernel messages on the console (Wi-Fi driver traces etc.)
+# They are always available with: dmesg
+KERNEL_LOG=0

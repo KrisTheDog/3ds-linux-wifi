@@ -1,0 +1,153 @@
+#!/bin/sh
+# 3DS Linux boot: mounts, SD card, Wi-Fi (Atheros AR6014G), optional SSH
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PATH
+
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+
+# Keep kernel messages off the console (the Wi-Fi driver logs its traces at
+# KERN_ALERT, the framebuffer driver logs page flips). They stay readable
+# with dmesg; KERNEL_LOG=1 in config.txt shows them again.
+dmesg -n 1
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+mkdir -p /dev/pts /dev/shm
+mount -t devpts devpts /dev/pts
+mount -t tmpfs -o mode=1777 tmpfs /tmp
+mount -t tmpfs -o mode=0755 tmpfs /run
+mkdir -p /run/wpa_supplicant /var/log
+
+log() {
+	echo "[boot] $*"
+	echo "$*" >> /run/boot.log
+}
+
+# On-screen keyboard on the bottom screen (restarted if it exits)
+(while :; do /usr/sbin/osk 2>>/var/log/osk.log; sleep 2; done) &
+
+ip link set lo up
+hwclock -s 2>/dev/null
+
+# --- SD card (FAT32, first partition) --------------------------------------
+SD=/mnt/sd
+L=$SD/linux
+mkdir -p $SD
+for i in $(seq 50); do
+	[ -b /dev/vda1 ] && break
+	sleep 0.1
+done
+if mount -t vfat -o ro,utf8,umask=022,shortname=mixed /dev/vda1 $SD; then
+	log "SD card mounted read-only at $SD"
+else
+	log "SD card not found (/dev/vda1)"
+fi
+
+# sd:/linux/config.txt: shell variables (see config.txt.example)
+HOSTNAME=3ds
+SD_RW=0
+SSH=0
+ROOT_PASSWORD=
+TZ=UTC0
+WIFI=1
+KERNEL_LOG=0
+[ -f $L/config.txt ] && . $L/config.txt
+
+[ "$KERNEL_LOG" = 1 ] && dmesg -n 7
+
+hostname "$HOSTNAME"
+echo "$TZ" > /etc/TZ
+
+if [ "$SD_RW" = 1 ]; then
+	if mount -o remount,rw $SD; then
+		log "SD card remounted read-write (SD_RW=1)"
+	else
+		log "SD card: read-write remount failed, staying read-only"
+	fi
+fi
+
+if [ -n "$ROOT_PASSWORD" ]; then
+	echo "root:$ROOT_PASSWORD" | chpasswd -c sha512 >/dev/null 2>&1
+fi
+
+# Extra programs (mc, hyfetch, ...) can live in sd:/linux/bin
+[ -d $L/bin ] && echo "export PATH=\$PATH:$L/bin" > /etc/profile.d/sdbin.sh
+# nano syntax highlighting files on the card
+[ -d $L/share/nano ] && echo "include \"$L/share/nano/*.nanorc\"" > /etc/nanorc
+export EDITOR=nano
+echo "export EDITOR=nano" > /etc/profile.d/editor.sh
+
+# --- Wi-Fi ----------------------------------------------------------------
+NWM=ath6k/AR6002/nwm
+
+wait_wlan() {
+	for i in $(seq $(($1 * 10))); do
+		[ -d /sys/class/net/wlan0 ] && return 0
+		sleep 0.1
+	done
+	return 1
+}
+
+wifi_recover() {
+	rec=$(find /sys/devices -name wifi_recover 2>/dev/null | head -n1)
+	[ -n "$rec" ] || return 1
+	log "Wi-Fi: power-cycling the chip to load firmware"
+	echo 1 > "$rec" 2>/dev/null
+	wait_wlan 20
+}
+
+wifi_up() {
+	if [ -f /lib/firmware/$NWM/stub_data.bin ]; then
+		# Firmware is in the initramfs: the built-in driver loads it during
+		# boot. Give the upload time, retry once with a power-cycle.
+		wait_wlan 20 || wifi_recover
+	elif [ -f $L/firmware/$NWM/stub_data.bin ]; then
+		# The driver probed before the SD card was mounted, so its first
+		# firmware request failed. Point the loader at the card and
+		# power-cycle the chip so it probes again.
+		printf '%s' "$L/firmware" > /sys/module/firmware_class/parameters/path
+		wait_wlan 2 || wifi_recover
+	else
+		log "Wi-Fi: no firmware in $L/firmware/$NWM (see README)"
+		return 1
+	fi
+
+	if [ ! -d /sys/class/net/wlan0 ]; then
+		log "Wi-Fi: wlan0 did not appear (dmesg | grep -iE 'sdhc|ar6|ath6k')"
+		return 1
+	fi
+	log "Wi-Fi: wlan0 present"
+
+	conf=$L/wpa_supplicant.conf
+	if [ ! -f "$conf" ]; then
+		log "Wi-Fi: no saved networks (use wifi-connect)"
+		return 0
+	fi
+	# Joining + DHCP can take up to a minute; don't hold up the boot
+	(wifi-start > /run/wifi-start.log 2>&1; tail -n 1 /run/wifi-start.log >> /run/boot.log) &
+	log "Wi-Fi: connecting in the background (wifi-status)"
+}
+
+[ "$WIFI" = 1 ] && wifi_up
+
+# --- SSH (dropbear) ------------------------------------------------------
+if [ "$SSH" = 1 ]; then
+	mkdir -p /etc/dropbear /root/.ssh
+	keydir=/etc/dropbear
+	# Keep the host key on the SD card if it is writable, so it survives reboots
+	if [ -f $L/ssh/dropbear_ed25519_host_key ]; then
+		cp $L/ssh/dropbear_ed25519_host_key $keydir/
+	else
+		dropbearkey -t ed25519 -f $keydir/dropbear_ed25519_host_key >/dev/null 2>&1
+		if [ "$SD_RW" = 1 ] && mkdir -p $L/ssh 2>/dev/null; then
+			cp $keydir/dropbear_ed25519_host_key $L/ssh/ 2>/dev/null
+		fi
+	fi
+	[ -f $L/ssh/authorized_keys ] && cp $L/ssh/authorized_keys /root/.ssh/ && chmod 600 /root/.ssh/authorized_keys
+	opts="-r $keydir/dropbear_ed25519_host_key"
+	# Password logins only when a root password was configured
+	[ -z "$ROOT_PASSWORD" ] && opts="$opts -s -g"
+	dropbear $opts && log "SSH: dropbear started"
+fi
+
+log "boot done; log: /run/boot.log"

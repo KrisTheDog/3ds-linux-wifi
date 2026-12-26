@@ -1,0 +1,125 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 922118e..dc021de 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -109,8 +109,6 @@ checksum = "1d07550c9036bf2ae0c684c4297d503f838287c83c53686d05370d0e139ae570"
+ [[package]]
+ name = "crossterm"
+ version = "0.29.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "d8b9f2e4c67f833b660cdb0a3523065869fb35570177239812ed4c905aeff87b"
+ dependencies = [
+  "bitflags",
+  "crossterm_winapi",
+diff --git a/Cargo.toml b/Cargo.toml
+index b6f2548..f430197 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -50,3 +50,6 @@ which = { version = "7.0.1", default-features = false }
+ 
+ [workspace.lints.clippy]
+ arithmetic_side_effects = "warn"
++
++[patch.crates-io]
++crossterm = { path = "../crossterm-patched" }
+diff --git a/crates/hyfetch/src/neofetch_util.rs b/crates/hyfetch/src/neofetch_util.rs
+index 25b4f00..1330b7c 100644
+--- a/crates/hyfetch/src/neofetch_util.rs
++++ b/crates/hyfetch/src/neofetch_util.rs
+@@ -170,26 +170,32 @@ where
+ /// This is done so that `which` can find the commands inside the PyPI package.
+ pub fn add_pkg_path() -> Result<()> {
+     // Get PATH
+-    let pv = &env::var_os("PATH").context("`PATH` env var is not set or invalid")?;
++    // Minimal environments (e.g. a bare console shell) may not set PATH at all
++    let pv = &env::var_os("PATH")
++        .filter(|p| !p.is_empty())
++        .unwrap_or_else(|| "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".into());
+     let mut path = env::split_paths(pv).collect::<Vec<_>>();
+-    let exe = match env::current_exe() {
+-        Ok(exe) => exe,
+-        Err(e) => {
+-            debug!("Failed to get path of current running executable: {}", e);
+-            return Ok(());
+-        }
+-    };
+-    let base = exe.parent().unwrap();
+ 
+     // Add from bin: ../git, ../git/bin, ../git/usr/bin, ../fastfetch, ../scripts
+     let to_add = ["git", "git/bin", "git/usr/bin", "fastfetch", "scripts", "fastfetch/usr/bin"];
+-    if let Some(parent) = base.parent() {
+-        path.extend(to_add.iter().map(|d| parent.join(d)));
++    match env::current_exe() {
++        Ok(exe) => {
++            if let Some(parent) = exe.parent().and_then(|b| b.parent()) {
++                path.extend(to_add.iter().map(|d| parent.join(d)));
++            }
++        }
++        Err(e) => debug!("Failed to get path of current running executable: {}", e),
+     }
+ 
+     // Add from cwd: ./hyfetch/git, ./hyfetch/fastfetch, ./hyfetch/scripts
+     path.extend(to_add.iter().map(|d| PathBuf::from("hyfetch").join(d)));
+ 
++    // Bundled static fastfetch, unpacked into the cache dir on first run
++    #[cfg(unix)]
++    if let Some(dir) = extract_embedded_fastfetch() {
++        path.push(dir);
++    }
++
+     // Set PATH
+     env::set_var("PATH", env::join_paths(path).context("failed to join paths")?);
+     debug!("Added PyPI package path to PATH, PATH={}", env::var("PATH")?);
+@@ -197,6 +203,30 @@ pub fn add_pkg_path() -> Result<()> {
+     Ok(())
+ }
+ 
++#[cfg(unix)]
++fn extract_embedded_fastfetch() -> Option<PathBuf> {
++    use std::os::unix::fs::PermissionsExt as _;
++
++    static FASTFETCH_BIN: &[u8] = include_bytes!(env!("HYF_EMBED_FASTFETCH"));
++
++    let dir = get_cache_path().ok()?.join(concat!("fastfetch-", env!("HYF_EMBED_FASTFETCH_ID")));
++    let bin = dir.join("fastfetch");
++    if !bin.is_file() {
++        let res = (|| -> std::io::Result<()> {
++            fs::create_dir_all(&dir)?;
++            let tmp = dir.join(format!(".fastfetch.tmp.{}", std::process::id()));
++            fs::write(&tmp, FASTFETCH_BIN)?;
++            fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755))?;
++            fs::rename(&tmp, &bin)
++        })();
++        if let Err(e) = res {
++            debug!("Failed to unpack embedded fastfetch: {}", e);
++            return None;
++        }
++    }
++    Some(dir)
++}
++
+ /// Gets the absolute path of the [neofetch] command.
+ ///
+ /// [neofetch]: https://github.com/hykilpikonna/hyfetch#running-updated-original-neofetch
+@@ -322,8 +352,19 @@ where
+     debug!(%distro_name, "could not find a match for distro; falling back to neofetch");
+ 
+     // Old detection method that calls neofetch
+-    let asc = run_neofetch_command_piped(&["print_ascii", "--ascii_distro", distro_name.as_ref()])
+-        .context("failed to get ascii art from neofetch")?;
++    let asc = match run_neofetch_command_piped(&["print_ascii", "--ascii_distro", distro_name.as_ref()]) {
++        Ok(asc) => asc,
++        Err(err) => {
++            // neofetch needs bash, which minimal systems may not have: use the
++            // generic Linux logo rather than failing
++            if let Some(distro) = Distro::detect("linux") {
++                debug!(%distro_name, ?err, "neofetch unavailable; using generic linux ascii");
++                let fg = ascii_foreground(&distro);
++                return Ok(RawAsciiArt { asc: distro.ascii_art().to_owned(), fg });
++            }
++            return Err(err).context("failed to get ascii art from neofetch");
++        }
++    };
+ 
+     // Unescape backslashes here because backslashes are escaped in neofetch for
+     // printf

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Shutdown: stop network daemons and make sure SD card writes are flushed
+killall dropbear udhcpc wpa_supplicant ntpd 2>/dev/null
+hwclock -w 2>/dev/null
+sync
+umount /mnt/sd 2>/dev/null || mount -o remount,ro /mnt/sd 2>/dev/null
+sync

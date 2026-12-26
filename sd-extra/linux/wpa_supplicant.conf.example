@@ -1,0 +1,13 @@
+# Rename to wpa_supplicant.conf (or run: wifi-connect SSID PASSWORD on the 3DS).
+# The AR6014G supports 2.4 GHz open and WPA/WPA2-Personal networks only.
+
+network={
+	ssid="MyNetwork"
+	psk="my-password"
+}
+
+# Open network:
+#network={
+#	ssid="Cafe"
+#	key_mgmt=NONE
+#}
