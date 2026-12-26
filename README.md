@@ -1,6 +1,6 @@
 # 3DS Linux with Wi-Fi
 
-A small Linux system for the **New Nintendo 3DS** that boots from plain files on
+Linux for the **New Nintendo 3DS** that boots from plain files on
 the SD card (no extra partition) and has **working Wi-Fi**, an on-screen
 keyboard, and some statically linked binaries (like hyfetch).
 
