@@ -21,6 +21,6 @@ Full instructions: [README](https://github.com/KrisTheDog/3ds-linux-wifi#readme)
 - SD card writing is experimental and off by default (`SD_RW=1`).
 - No sound, GPU acceleration or sleep mode.
 
-The Wi-Fi firmware is not included and must never be redistributed.
+The Wi-Fi firmware is not included. Dump it yourself with the gm9 script
 
 **Assets:** `3ds-linux-wifi-1.0.0.zip` (SD card contents), `SHA256SUMS`.

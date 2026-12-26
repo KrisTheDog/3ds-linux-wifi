@@ -129,6 +129,13 @@ The clock is set from the internet (NTP) after Wi-Fi connects.
 See [BUILDING.md](BUILDING.md). One command (`./build.sh`) builds everything from
 pinned, checksum-verified sources.
 
+## AI disclosure
+
+This project was made with the help of an LLM (AI assistant): most of the build
+scripts, patches, the on-screen keyboard, the Wi-Fi and init scripts and the
+documentation were LLM-generated, then tested on real New 3DS hardware. The
+upstream projects it builds on (listed below) are not affected by this.
+
 ## Credits
 
 - [linux-3ds](https://github.com/linux-3ds) - kernel port, firm_linux_loader, arm9linuxfw
