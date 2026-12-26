@@ -24,7 +24,7 @@ It combines:
 ## Install
 
 1. **Back up** your SD card (especially an existing `linux/` folder).
-2. Download `3ds-linux-wifi-<version>.zip` from the
+2. Download `3ds-linux-wifi.zip` from the
    [Releases](../../releases) page and extract it to the **root of the SD card**.
    You get:
 

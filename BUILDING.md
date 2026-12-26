@@ -29,7 +29,7 @@ Results in `out/`:
 
 ```
 out/sd/                              the SD card tree (what the release zip contains)
-out/3ds-linux-wifi-<version>.zip     release asset
+out/3ds-linux-wifi.zip               release asset
 out/SHA256SUMS
 out/kernel-5.11.22.config
 ```
@@ -112,7 +112,8 @@ tools/                   GodMode9 scripts + PC firmware extractor (Cyano3DS, Apa
 
 1. Bump `RELEASE_VERSION` in `scripts/versions.sh`, build, and test on hardware.
 2. Check that no firmware is in the zip (`80-package.sh` refuses to package if it finds any).
-3. Create a GitHub release with `out/3ds-linux-wifi-<version>.zip` and `out/SHA256SUMS`;
+3. Create a GitHub release with `out/3ds-linux-wifi.zip` and `out/SHA256SUMS` (keep the
+   zip name unchanged: the Universal-Updater install script downloads it by name);
    `RELEASE_NOTES.md` can be used as the description.
 4. GPL: the release must point to the corresponding source - this repository at the
    release tag (scripts, patches, pinned upstream sources) provides it.

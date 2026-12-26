@@ -33,7 +33,8 @@ if find "$S" -path '*nwm*' -name '*.bin' | grep -q .; then
 fi
 
 say "release zip"
-Z=$OUT/3ds-linux-wifi-$RELEASE_VERSION.zip
+# fixed name: the Universal-Updater script downloads exactly this asset
+Z=$OUT/3ds-linux-wifi.zip
 rm -f "$Z"
 python3 - "$S" "$Z" <<'PY'
 import os, sys, zipfile

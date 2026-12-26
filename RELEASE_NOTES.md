@@ -23,4 +23,4 @@ Full instructions: [README](https://github.com/KrisTheDog/3ds-linux-wifi#readme)
 
 The Wi-Fi firmware is not included. Dump it yourself with the gm9 script
 
-**Assets:** `3ds-linux-wifi-1.0.0.zip` (SD card contents), `SHA256SUMS`.
+**Assets:** `3ds-linux-wifi.zip` (SD card contents), `SHA256SUMS`.
