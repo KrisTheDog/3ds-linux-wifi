@@ -13,7 +13,7 @@ jobs:
 
         steps:
         - name: build
-          run: sudo build.sh
+          run: sudo bash build.sh
 
         - name: upload raw
           uses: actions/upload-artifact@master
