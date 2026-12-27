@@ -12,11 +12,15 @@ jobs:
         runs-on: ubuntu-latest
 
         steps:
+        - name: checkout repository
+          uses: actions/checkout@master
+          with:
+            submodules: recursive
         - name: debug
           run: ls / && ls ./
           
         - name: build
-          run: sudo bash /build.sh
+          run: sudo bash build.sh
 
         - name: upload raw
           uses: actions/upload-artifact@master
