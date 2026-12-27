@@ -157,9 +157,8 @@ mount /mnt/sd/linux/rootfs.img /debian
 mount -o bind /dev /debian/dev
 mount -o bind /dev/pts /debian/dev/pts
 mount -o bind /dev/shm /debian/dev/shm
-mount -o bind /run/udev /debian/run/udev
 mount -o bind /proc /debian/proc
 mount -o bind /sys /debian/sys
 mount -o bind /mnt /debian/sdcard
 mount -o bind /tmp /debian/tmp
-chroot /debian /init
+chroot /debian /bin/bash
