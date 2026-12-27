@@ -151,3 +151,10 @@ if [ "$SSH" = 1 ]; then
 fi
 
 log "boot done; log: /run/boot.log"
+mkdir /debian
+mount /mnt/sd/linux/rootfs.img /debian
+mount -o bind /dev /debian/dev
+mount -o bind /proc /debian/proc
+mount -o bind /sys /debian/sys
+mount -o bind /mnt /debian/sdcard
+chroot /debian
