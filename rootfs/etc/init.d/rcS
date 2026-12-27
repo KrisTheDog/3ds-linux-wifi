@@ -161,4 +161,4 @@ mount -o bind /proc /debian/proc
 mount -o bind /sys /debian/sys
 mount -o bind /mnt /debian/sdcard
 mount -o bind /tmp /debian/tmp
-chroot /debian /bin/bash
+chroot /debian bash
