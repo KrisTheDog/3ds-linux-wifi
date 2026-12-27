@@ -1,0 +1,22 @@
+name: GitHub Actions Demo
+run-name: ${{ github.actor }} is testing out GitHub Actions 🚀
+on:
+ push:
+        branches:
+          - Debian
+ workflow_dispatch:
+ 
+jobs:
+    build-artifact:
+        name: Build
+        runs-on: ubuntu-latest
+
+        steps:
+        - name: build
+          run: sudo build.sh
+
+        - name: upload raw
+          uses: actions/upload-artifact@master
+          with:
+            name: raw
+            path: raw
